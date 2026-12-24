@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TGA-Insight — Open-Source Thermogravimetric (TGA / DTG) Analyzer</title>
+  <style>
+    :root { --bg:#080d1a; --panel:#10182b; --panel2:#0b1222; --border:#233256; --text:#eef2ff; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:radial-gradient(circle at top,#111c38 0%,var(--bg) 68%); color:var(--text); min-height:100vh; padding:16px; }
+    .container { max-width:1360px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:13px 18px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .logo { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#ef4444,#f97316); display:grid; place-items:center; font-weight:900; font-size:0.85rem; }
+    .brand h1 { font-size:1.1rem; font-weight:800; }
+    .brand p { font-size:0.77rem; color:var(--muted); margin-top:2px; }
+    .actions { display:flex; gap:7px; flex-wrap:wrap; }
+    button { background:#182342; color:var(--text); border:1px solid #324578; border-radius:9px; padding:7px 11px; font-size:0.78rem; font-weight:700; cursor:pointer; }
+    button.active { background:#4f46e5; border-color:#818cf8; color:#fff; }
+    button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
+    button.lang-btn { background:#0f2942; border-color:#38bdf8; color:#7dd3fc; }
+    .workspace { display:grid; grid-template-columns:330px 1fr; gap:14px; align-items:start; }
+    .sidebar, .main-col { display:flex; flex-direction:column; gap:12px; min-width:0; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+    .card h2 { font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#93c5fd; margin-bottom:10px; display:flex; justify-content:space-between; }
+    .dropzone { border:2px dashed #334a82; border-radius:12px; padding:15px 10px; text-align:center; background:var(--panel2); cursor:pointer; margin-bottom:8px; }
+    .dropzone:hover { border-color:#38bdf8; }
+    #fileInput { display:none; }
+    .sample-item { display:flex; justify-content:space-between; align-items:center; background:var(--panel2); border:1px solid #223154; border-radius:8px; padding:6px 9px; margin-bottom:6px; font-size:0.76rem; }
+    .canvas-wrap { border-radius:11px; overflow:hidden; border:1px solid #223257; background:#060b16; }
+    canvas#tgaCanvas { width:100%; height:420px; display:block; cursor:crosshair; }
+    .hover-bar { margin-top:8px; padding:7px 10px; border-radius:8px; background:var(--panel2); border:1px solid #1e2d50; font-family:ui-monospace,monospace; font-size:0.75rem; color:#cbd5e1; }
+    table { width:100%; border-collapse:collapse; font-size:0.77rem; }
+    th, td { padding:8px 9px; text-align:left; border-bottom:1px solid #1d2a49; white-space:nowrap; }
+    th { color:#93c5fd; background:#0c1324; }
+    td { font-family:ui-monospace,monospace; }
+    .draft-box { background:#070c18; border:1px dashed #38bdf8; border-radius:10px; padding:10px 12px; font-size:0.79rem; line-height:1.55; color:#e2e8f0; }
+    @media (max-width:980px) { .workspace { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">TGA</div>
+        <div>
+          <h1 id="uiTitle">TGA-Insight — Thermogravimetric Analysis (TGA / DTG) &amp; Residue Analyzer</h1>
+          <p id="uiSub">100% Client-Side • Auto T5%, T10%, T50%, DTG Tmax &amp; Inorganic Fiber/Char Residue % • Paper White PNG &amp; AI Discussion</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="themeBtn">☀️ Paper White PNG: OFF</button>
+        <button id="exportPngBtn" class="primary">📷 Export PNG</button>
+        <button id="exportCsvBtn">📊 Export Summary CSV</button>
+        <button id="langBtn" class="lang-btn">TR / EN</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div class="sidebar">
+        <div class="card">
+          <h2>1. Load TGA Data (.csv / .txt)</h2>
+          <div class="dropzone" id="dropzone">
+            <strong style="display:block;font-size:0.83rem;margin-bottom:3px;">Drop TGA CSV / TXT files here</strong>
+            <span style="font-size:0.72rem;color:#94a3b8;">Supports TA, Netzsch, Mettler &amp; European ; / ,</span>
+            <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" multiple />
+          </div>
+          <button id="demoBtn" class="primary" style="width:100%;margin-bottom:6px;">🧪 Load 3-Sample Polymer TGA Demo</button>
+          <button id="clearBtn" style="width:100%;">🗑️ Clear All</button>
+        </div>
+
+        <div class="card">
+          <h2>2. Loaded Curves <span id="sampleCount" style="color:#7dd3fc;">0</span></h2>
+          <div id="sampleList"></div>
+          <label style="display:flex;align-items:center;gap:7px;font-size:0.76rem;margin-top:8px;cursor:pointer;">
+            <input type="checkbox" id="chkDtg" checked /> Show DTG Derivative (%/°C)
+          </label>
+        </div>
+      </div>
+
+      <div class="main-col">
+        <div class="card">
+          <h2>TGA Mass Loss (%) &amp; DTG Derivative vs. Temperature (°C)</h2>
+          <div class="canvas-wrap"><canvas id="tgaCanvas"></canvas></div>
+          <div class="hover-bar" id="hoverBar">Move cursor over curve to read exact T (°C), Mass (%), and DTG (%/°C).</div>
+        </div>
+
+        <div class="card">
+          <h2>Extracted Thermal Stability Metrics (ISO 11358 / ASTM E1131)</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Sample</th><th>T₅% (°C)</th><th>T₁₀% (°C)</th><th>T₅₀% (°C)</th><th>DTG T_max (°C)</th><th>Max Rate (%/°C)</th><th>Residue / Fiber (%)</th></tr></thead>
+              <tbody id="metricsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>🎓 Student Interpretation &amp; Lab Report Summary</h2>
+          <div class="draft-box" id="draftText"></div>
+          <div id="aiAssistantHost"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/ai-assistant.js"></script>
+  <script>
+    let lang = 'en', paperWhite = false, samples = [];
+    const COLORS = ['#38bdf8', '#f472b6', '#34d399', '#facc15', '#c084fc'];
+    const canvas = document.getElementById('tgaCanvas'), ctx = canvas.getContext('2d');
+    let plotMeta = null;
+
+    function genTGA(name, color, tMid, width, residue) {
+      const pts = [];
+      for (let i = 0; i <= 115; i++) {
+        const T = 30 + i * 5; // 30..605 C
+        const s = 1 / (1 + Math.exp((T - tMid) / width));
+        const mass = residue + (100 - residue) * s;
+        pts.push({ T, mass });
+      }
+      return { id: 't_' + Math.random().toString(36).slice(2, 8), name, color, pts };
+    }
+
+    function loadDemo() {
+      samples = [
+        genTGA('Neat PP/PA6 Blend', COLORS[0], 438, 16, 1.4),
+        genTGA('PP/PA6 + 20% Glass Fiber', COLORS[1], 450, 17, 21.2),
+        genTGA('Compatibilized + 30% GF/CF Hybrid', COLORS[2], 464, 18, 31.0)
+      ];
+      recompute();
+    }
+
+    function parseNum(tok) {
+      let s = String(tok ?? '').trim().replace(/^"|"$/g, '');
+      if (!s) return NaN;
+      if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.');
+      return Number(s);
+    }
+
+    function parseTGA(text, name) {
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      const mid = lines.slice(Math.floor(lines.length * 0.35), Math.floor(lines.length * 0.35) + 12);
+      const cnt = ch => mid.reduce((a, l) => a + (l.split(ch).length - 1), 0);
+      const delim = cnt('\t') >= mid.length * 0.5 ? '\t' : (cnt(';') >= mid.length * 0.5 ? ';' : (cnt(',') >= mid.length * 0.5 ? ',' : /\s+/));
+      const split = l => (delim instanceof RegExp ? l.trim().split(delim) : l.split(delim)).map(x => x.trim());
+      const pts = [];
+      for (const l of lines) {
+        if (l.trim().startsWith('#')) continue;
+        const c = split(l);
+        if (c.length < 2) continue;
+        const T = parseNum(c[0]), m = parseNum(c[1]);
+        if (!isNaN(T) && !isNaN(m) && T >= -50 && T <= 1500 && m >= 0 && m <= 120) pts.push({ T, mass: m });
+      }
+      pts.sort((a, b) => a.T - b.T);
+      return pts.length >= 10 ? { id: 'u_' + Math.random().toString(36).slice(2, 8), name, color: COLORS[samples.length % COLORS.length], pts } : null;
+    }
+
+    function analyzeTGA(pts) {
+      const n = pts.length;
+      const dtg = pts.map((p, i) => {
+        const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+        const dT = Math.max(1e-6, pts[i1].T - pts[i0].T);
+        return Math.max(0, -(pts[i1].mass - pts[i0].mass) / dT);
+      });
+      const findT = target => { const p = pts.find(x => x.mass <= target); return p ? p.T : null; };
+      let maxIdx = 0;
+      for (let i = 1; i < n; i++) if (dtg[i] > dtg[maxIdx]) maxIdx = i;
+      return {
+        dtg,
+        T5: findT(95), T10: findT(90), T50: findT(50),
+        Tmax: pts[maxIdx].T, maxRate: dtg[maxIdx],
+        residue: pts[n - 1].mass
+      };
+    }
+
+    function recompute() {
+      samples.forEach(s => { s.stats = analyzeTGA(s.pts); });
+      document.getElementById('sampleCount').textContent = samples.length;
+      document.getElementById('sampleList').innerHTML = samples.map(s => `
+        <div class="sample-item">
+          <span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color};margin-right:6px;"></span><strong>${s.name}</strong></span>
+          <button style="padding:2px 6px;font-size:0.68rem;" onclick="rm('${s.id}')">✕</button>
+        </div>
+      `).join('');
+      document.getElementById('metricsBody').innerHTML = samples.map(s => {
+        const st = s.stats;
+        return `<tr><td style="font-family:inherit;font-weight:700;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:6px;"></span>${s.name}</td><td>${st.T5?.toFixed(1) ?? '—'} °C</td><td>${st.T10?.toFixed(1) ?? '—'} °C</td><td>${st.T50?.toFixed(1) ?? '—'} °C</td><td style="color:#7dd3fc;font-weight:800;">${st.Tmax.toFixed(1)} °C</td><td>${st.maxRate.toFixed(2)}</td><td style="color:#34d399;font-weight:800;">${st.residue.toFixed(1)}%</td></tr>`;
+      }).join('');
+
+      if (samples.length) {
+        const s0 = samples[0], sL = samples[samples.length - 1];
+        document.getElementById('draftText').textContent = lang === 'tr'
+          ? `TGA analizinde referans "${s0.name}" numunesinin %5 kütle kaybı sıcaklığı (T₅%) ${s0.stats.T5?.toFixed(1)} °C, maksimum bozunma hızı (DTG Tmax) ${s0.stats.Tmax.toFixed(1)} °C ve kalıntı oranı %${s0.stats.residue.toFixed(1)} bulunmuştur. "${sL.name}" kompozitinde T₅% = ${sL.stats.T5?.toFixed(1)} °C'ye yükselmiş, yüksek sıcaklık kalıntısı (%${sL.stats.residue.toFixed(1)}) ise gerçek inorganik fiber/dolgu oranını doğrulamıştır.`
+          : `TGA revealed an onset degradation temperature (T₅%) of ${s0.stats.T5?.toFixed(1)} °C, DTG peak (Tmax) of ${s0.stats.Tmax.toFixed(1)} °C, and char residue of ${s0.stats.residue.toFixed(1)}% for "${s0.name}". In "${sL.name}", T₅% shifted to ${sL.stats.T5?.toFixed(1)} °C while final residue (${sL.stats.residue.toFixed(1)}%) directly confirmed the actual inorganic fiber/filler loading.`;
+      }
+      draw(null);
+    }
+    window.rm = id => { samples = samples.filter(s => s.id !== id); recompute(); };
+
+    function draw(hoverX) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const r = canvas.getBoundingClientRect();
+      const W = r.width || 800, H = r.height || 420;
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const bg = paperWhite ? '#ffffff' : '#060b16', gridC = paperWhite ? '#e2e8f0' : '#16223d', textC = paperWhite ? '#0f172a' : '#cbd5e1';
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      if (!samples.length) return;
+
+      const showDtg = document.getElementById('chkDtg').checked;
+      const pad = { l: 64, r: 62, t: 34, b: 46 }, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+      let minT = Infinity, maxT = -Infinity, maxDtg = 0.5;
+      samples.forEach(s => {
+        s.pts.forEach(p => { if (p.T < minT) minT = p.T; if (p.T > maxT) maxT = p.T; });
+        if (s.stats.maxRate > maxDtg) maxDtg = s.stats.maxRate;
+      });
+      maxDtg *= 1.15;
+      const xOf = T => pad.l + ((T - minT) / Math.max(1, maxT - minT)) * pw;
+      const yOfM = m => pad.t + ph - (m / 105) * ph;
+      const yOfD = d => pad.t + ph - (d / maxDtg) * ph;
+      plotMeta = { pad, pw, minT, maxT };
+
+      ctx.strokeStyle = gridC;
+      for (let i = 0; i <= 5; i++) {
+        const gx = pad.l + (i / 5) * pw, gy = pad.t + (i / 5) * ph;
+        ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, pad.t + ph); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(pad.l + pw, gy); ctx.stroke();
+        ctx.fillStyle = textC; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText((minT + (i / 5) * (maxT - minT)).toFixed(0), gx, pad.t + ph + 18);
+        ctx.textAlign = 'right'; ctx.fillText(((1 - i / 5) * 105).toFixed(0), pad.l - 8, gy + 4);
+        if (showDtg) { ctx.textAlign = 'left'; ctx.fillText(((1 - i / 5) * maxDtg).toFixed(2), pad.l + pw + 8, gy + 4); }
+      }
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+      samples.forEach(s => {
+        ctx.strokeStyle = s.color; ctx.lineWidth = 2.5; ctx.setLineDash([]);
+        ctx.beginPath();
+        s.pts.forEach((p, i) => i === 0 ? ctx.moveTo(xOf(p.T), yOfM(p.mass)) : ctx.lineTo(xOf(p.T), yOfM(p.mass)));
+        ctx.stroke();
+        if (showDtg) {
+          ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]); ctx.beginPath();
+          s.pts.forEach((p, i) => i === 0 ? ctx.moveTo(xOf(p.T), yOfD(s.stats.dtg[i])) : ctx.lineTo(xOf(p.T), yOfD(s.stats.dtg[i])));
+          ctx.stroke(); ctx.setLineDash([]);
+        }
+      });
+
+      let lx = pad.l + 8; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'left';
+      samples.forEach(s => { ctx.fillStyle = s.color; ctx.fillRect(lx, 10, 12, 10); ctx.fillStyle = textC; ctx.fillText(s.name, lx + 16, 19); lx += ctx.measureText(s.name).width + 32; });
+      ctx.fillStyle = textC; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Temperature (°C)', pad.l + pw / 2, H - 10);
+      if (hoverX != null && hoverX >= pad.l && hoverX <= pad.l + pw) {
+        ctx.strokeStyle = '#64748b'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(hoverX, pad.t); ctx.lineTo(hoverX, pad.t + ph); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      if (!plotMeta || !samples.length) return;
+      const mx = e.clientX - canvas.getBoundingClientRect().left;
+      draw(mx);
+      const { pad, pw, minT, maxT } = plotMeta;
+      if (mx < pad.l || mx > pad.l + pw) return;
+      const T = minT + ((mx - pad.l) / pw) * (maxT - minT);
+      const parts = [`<strong>T = ${T.toFixed(1)} °C</strong>`];
+      samples.forEach(s => {
+        let bi = 0, bd = Infinity;
+        s.pts.forEach((p, i) => { const d = Math.abs(p.T - T); if (d < bd) { bd = d; bi = i; } });
+        parts.push(`<span style="color:${s.color};">${s.name}: ${s.pts[bi].mass.toFixed(1)}% (DTG ${s.stats.dtg[bi].toFixed(2)})</span>`);
+      });
+      document.getElementById('hoverBar').innerHTML = parts.join(' &nbsp;|&nbsp; ');
+    });
+    canvas.addEventListener('mouseleave', () => draw(null));
+
+    const dz = document.getElementById('dropzone'), fi = document.getElementById('fileInput');
+    dz.addEventListener('click', () => fi.click());
+    const loadFiles = fl => Array.from(fl).forEach(f => { const r = new FileReader(); r.onload = ev => { const p = parseTGA(ev.target.result, f.name.replace(/\.[^.]+$/, '')); if (p) { samples.push(p); recompute(); } }; r.readAsText(f); });
+    fi.addEventListener('change', e => loadFiles(e.target.files));
+    dz.addEventListener('dragover', e => e.preventDefault());
+    dz.addEventListener('drop', e => { e.preventDefault(); loadFiles(e.dataTransfer.files); });
+
+    document.getElementById('demoBtn').addEventListener('click', loadDemo);
+    document.getElementById('clearBtn').addEventListener('click', () => { samples = []; recompute(); });
+    document.getElementById('chkDtg').addEventListener('change', () => draw(null));
+    document.getElementById('themeBtn').addEventListener('click', e => { paperWhite = !paperWhite; e.target.classList.toggle('active', paperWhite); e.target.textContent = paperWhite ? '☀️ Paper White PNG: ON' : '☀️ Paper White PNG: OFF'; draw(null); });
+    document.getElementById('exportPngBtn').addEventListener('click', () => { const a = document.createElement('a'); a.download = `tga-insight-${Date.now()}.png`; a.href = canvas.toDataURL('image/png'); a.click(); });
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const rows = ['Sample,T5_C,T10_C,T50_C,DTG_Tmax_C,MaxRate_Pct_C,Residue_Pct'];
+      samples.forEach(s => rows.push(`"${s.name}",${s.stats.T5?.toFixed(1) ?? ''},${s.stats.T10?.toFixed(1) ?? ''},${s.stats.T50?.toFixed(1) ?? ''},${s.stats.Tmax.toFixed(1)},${s.stats.maxRate.toFixed(3)},${s.stats.residue.toFixed(2)}`));
+      const a = document.createElement('a'); a.download = `tga-summary-${Date.now()}.csv`; a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.click();
+    });
+    document.getElementById('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'tr' : 'en'; document.getElementById('langBtn').textContent = lang === 'tr' ? 'EN / TR' : 'TR / EN'; recompute(); aiWidget.sync(); });
+
+    const aiWidget = window.mountScientificAI('aiAssistantHost', () => lang, q => {
+      const rows = samples.map(s => `- ${s.name}: T5%=${s.stats.T5?.toFixed(1)}°C, T10%=${s.stats.T10?.toFixed(1)}°C, T50%=${s.stats.T50?.toFixed(1)}°C, DTG Tmax=${s.stats.Tmax.toFixed(1)}°C, Residue=${s.stats.residue.toFixed(1)}%`).join('\n');
+      return `Analyze these TGA/DTG thermal stability results in ${lang === 'tr' ? 'Turkish' : 'English'}:\n${rows}\nExplain thermal stability gains, char/inorganic fiber residue validation, and write a concise academic paragraph.${q ? '\nQuestion: ' + q : ''}`;
+    });
+
+    window.addEventListener('resize', () => draw(null));
+    loadDemo();
+  </script>
+</body>
+</html>
